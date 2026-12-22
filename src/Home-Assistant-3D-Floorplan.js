@@ -251,6 +251,10 @@ class HomeAssistant3DFloorplan extends HTMLElement {
 
   _recoverModelViewer() {
     if (!this.isConnected || !this.shadowRoot || !this._config) return;
+    if (this._renderWhenConnected) {
+      this._render();
+      return;
+    }
     const activeFloor = this._activeFloor();
     const model = activeFloor.model || this._config.model || "";
     if (!model) return;
@@ -1289,6 +1293,13 @@ class HomeAssistant3DFloorplan extends HTMLElement {
 
   _render() {
     if (!this.shadowRoot) return;
+    // Home Assistant keeps updating hass on cards it has detached (e.g. hidden by a
+    // visibility condition). Defer rendering until the card is connected again.
+    if (!this.isConnected) {
+      this._renderWhenConnected = true;
+      return;
+    }
+    this._renderWhenConnected = false;
 
     this._disposeModelViewer();
     this._captureMapScroll();
@@ -5270,6 +5281,8 @@ class HomeAssistant3DFloorplan extends HTMLElement {
         this._modelKeyboardNavigationActive = false;
       });
       renderer.domElement.addEventListener("webglcontextlost", (event) => {
+        // Ignore events from a renderer that has already been disposed or replaced.
+        if (renderToken !== this._modelRenderToken) return;
         event.preventDefault();
         if (status) {
           status.hidden = false;
@@ -8384,6 +8397,8 @@ class HomeAssistant3DFloorplan extends HTMLElement {
       });
     });
     renderer?.dispose?.();
+    // dispose() does not release the WebGL context, and browsers only allow about 16.
+    if (renderer && !renderer.getContext?.()?.isContextLost?.()) renderer.forceContextLoss?.();
     renderer?.domElement?.remove?.();
     this._modelViewer = null;
   }
